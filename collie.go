@@ -27,6 +27,7 @@ var (
 	outPutYes  int    // 是否跟源文件保持一致的名称
 	width      int    //宽度
 	quality    int    // 质量
+	outputPNG  bool // 输出 PNG
 	errorNames []string
 )
 
@@ -76,6 +77,23 @@ func receiveData(file chan string, value chan io.Reader) {
 		}
 	}
 	close(value)
+}
+
+func outputName(name string, asPNG bool) string {
+	if asPNG {
+		return strings.TrimSuffix(name, filepath.Ext(name)) + ".png"
+	}
+	return name
+}
+
+func encodeImage(w io.Writer, img image.Image, q int, asPNG bool) error {
+	if asPNG {
+		return png.Encode(w, img)
+	}
+	if q < 20 {
+		q = 20
+	}
+	return jpeg.Encode(w, img, &jpeg.Options{Quality: q})
 }
 
 // resize and create a new photo with only id name.
@@ -151,20 +169,26 @@ func DataProcessing(root string, outputFile string, wid int, q int) {
 				} else {
 					defaultName = onlyID1() + ".jpeg"
 				}
-				file, err := os.Create(outputFile + "/" + defaultName)
-				stat, err := file.Stat()
+				path := filepath.Join(outputFile, outputName(defaultName, outputPNG))
+				flags := os.O_WRONLY | os.O_CREATE | os.O_TRUNC
+				if outputPNG {
+					// 不同扩展名的输入可能映射到同一个 PNG 文件。
+					flags = os.O_WRONLY | os.O_CREATE | os.O_EXCL
+				}
+				file, err := os.OpenFile(path, flags, 0666)
 				if err != nil {
-					fmt.Println("file.Stat:", err)
-				} else {
-					fmt.Printf("成功输出文件:%s\n", stat.Name())
+					glog.Errorln("无法创建文件：", path, err)
+					continue
 				}
-				if q < 20 {
-					q = 20
-				}
-				if err := jpeg.Encode(file, i.img, &jpeg.Options{q}); err != nil {
+				err = encodeImage(file, i.img, q, outputPNG)
+				closeErr := file.Close()
+				if err != nil {
 					glog.Errorln("photo creating process is error:", err)
+				} else if closeErr != nil {
+					glog.Errorln("无法关闭文件：", path, closeErr)
+				} else {
+					fmt.Printf("成功输出文件:%s\n", filepath.Base(path))
 				}
-				file.Close()
 			}
 		}(i)
 	}
@@ -217,7 +241,7 @@ func isJpg(name string, r io.Reader) (image.Image, error) {
 	case "gif":
 		return gif.Decode(r)
 	default:
-		return nil, fmt.Errorf("本程序只能压缩 jpg jpeg png 和gif，并且最后输出的都是jpeg文件，望周知")
+		return nil, fmt.Errorf("本程序只能压缩 jpg jpeg png 和gif")
 	}
 }
 
@@ -233,9 +257,10 @@ func init() {
 	flag.IntVar(&width, "w", 0, "输出的照片尺寸，0是跟之前一样大，单位是px")
 	flag.IntVar(&quality, "q", 75, "输出的照片质量，范围是从1 - 100")
 	flag.IntVar(&outPutYes, "n", 0, "是否输出跟源文件相同的名称，0：是，1：不是，如果不是，系统会给出一个随机代码，默认是输出相同的名字")
-	flag.Parse()
+	flag.BoolVar(&outputPNG, "png", false, "输出 PNG 格式，保留透明度，忽略 -q")
 }
 func main() {
+	flag.Parse()
 	fmt.Println("声明：本程序来自GitHub：shgopher,欢迎关注公众号：科科人神；\n免费软件，如果使用期间出现任何后果，本软件不承担任何责任谢谢\n")
 	fmt.Println("程序正式开始运行 🚀🚀🚀")
 	before := time.Now()
