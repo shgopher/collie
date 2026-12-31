@@ -29,7 +29,8 @@
 
 - Mac和Linux： `collie_[linux/macos] -r resource path -o output path`
 
-支持 png jpg jpeg and gif ,所有格式都按照jpeg来输出，所以GIF最好别用。因为输出的是第一张图
+支持 PNG、JPG、JPEG 和 GIF 输入。默认输出 JPEG，GIF 只读取第一帧。
+使用 `-png` 输出 PNG，例如 `collie.exe -r input -o output -png`。此时会保留透明度，文件后缀改为 `.png`，忽略 JPEG 质量选项 `-q`。已存在的同名 PNG 文件不会被覆盖。
 
 ## Stargazers over time
 
